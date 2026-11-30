@@ -1,12 +1,14 @@
-import { Suspense } from "react";
 import { Section } from "@/components/Section";
 import { ProjectCard } from "@/components/ProjectCard";
-import { GithubRepos, RepoSkeleton } from "@/components/GithubRepos";
+import { GithubRepos } from "@/components/GithubRepos";
+import { getRepos } from "@/lib/github";
 import { getResume } from "@/lib/resume";
 import styles from "./Projects.module.css";
 
-export function Projects() {
+export async function Projects() {
   const { projects } = getResume();
+  const initialRepos = await getRepos();
+
   return (
     <Section id="projects" command="ls -la projects/">
       <p className={styles.intro}>
@@ -23,9 +25,7 @@ export function Projects() {
       <h3 id="git-remote" className={styles.subhead}>
         # git remote — live from github.com/iamsg97
       </h3>
-      <Suspense fallback={<RepoSkeleton />}>
-        <GithubRepos />
-      </Suspense>
+      <GithubRepos initialRepos={initialRepos} />
     </Section>
   );
 }

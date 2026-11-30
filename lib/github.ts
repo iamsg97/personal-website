@@ -25,22 +25,23 @@ interface GithubApiRepo {
 
 /**
  * Fetches public, non-fork repos for the GitHub user, ranked by stars then
- * recency. Revalidated hourly (ISR) so the build stays static-friendly.
- * Returns [] on any failure so the section degrades gracefully.
+ * recency. Safe to call both at build time (uses GITHUB_TOKEN when present) and
+ * in the browser for live client-side refreshes. Returns [] on any failure so
+ * the section degrades gracefully.
  */
 export async function getRepos(): Promise<Repo[]> {
   const headers: HeadersInit = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  if (process.env.GITHUB_TOKEN) {
+  if (typeof process !== "undefined" && process.env?.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
   try {
     const res = await fetch(
       `https://api.github.com/users/${GITHUB_USER}/repos?per_page=100&sort=pushed`,
-      { headers, next: { revalidate: 3600 } },
+      { headers },
     );
     if (!res.ok) return [];
 

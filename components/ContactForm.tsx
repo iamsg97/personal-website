@@ -1,34 +1,111 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { z } from "zod";
 import { profile } from "@/content/profile";
 import styles from "./ContactForm.module.css";
 
 type Status = "idle" | "sending" | "sent" | "error";
 
+const contactSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(100),
+  email: z.string().trim().email("A valid email is required").max(200),
+  message: z.string().trim().min(1, "Message is required").max(5000),
+  website: z.string().optional(), // honeypot — real users never fill this
+});
+
+const WINDOW_MS = 10 * 60 * 1000;
+const MAX_HITS = 5;
+
+function buildMailto(name: string, message: string): string {
+  const subject = encodeURIComponent(`Portfolio contact from ${name}`);
+  const bodyText = encodeURIComponent(message);
+  return `mailto:${profile.email}?subject=${subject}&body=${bodyText}`;
+}
+
 export function ContactForm() {
   const [status, setStatus] = useState<Status>("idle");
   const [feedback, setFeedback] = useState("");
   const [mailto, setMailto] = useState<string | null>(null);
+  const recentHitsRef = useRef<number[]>([]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    const raw = Object.fromEntries(new FormData(form)) as Record<string, string>;
+
+    const parsed = contactSchema.safeParse(raw);
+    if (!parsed.success) {
+      setStatus("error");
+      setFeedback(parsed.error.issues[0]?.message ?? "Please check the form fields.");
+      setMailto(null);
+      return;
+    }
+
+    const { name, email, message, website } = parsed.data;
+
+    // Honeypot tripped: pretend success so bots don't learn anything.
+    if (website && website.length > 0) {
+      setStatus("sent");
+      setFeedback("Message sent — thanks. I'll get back to you soon.");
+      setMailto(null);
+      form.reset();
+      return;
+    }
+
+    const now = Date.now();
+    const recent = recentHitsRef.current.filter((t) => now - t < WINDOW_MS);
+    if (recent.length >= MAX_HITS) {
+      setStatus("error");
+      setFeedback("Too many requests. Try again later or");
+      setMailto(buildMailto(name, message));
+      return;
+    }
+
+    const endpoint = process.env.NEXT_PUBLIC_CONTACT_ENDPOINT?.trim();
+    const web3FormsKey = process.env.NEXT_PUBLIC_WEB3FORMS_KEY?.trim();
+
+    if (!endpoint && !web3FormsKey) {
+      setStatus("error");
+      setFeedback("Direct messaging is not configured —");
+      setMailto(buildMailto(name, message));
+      return;
+    }
+
+    recent.push(now);
+    recentHitsRef.current = recent;
 
     setStatus("sending");
     setFeedback("");
     setMailto(null);
 
     try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; fallback?: boolean };
+      const targetUrl = endpoint || "https://api.web3forms.com/submit";
+      const payload = endpoint
+        ? { name, email, message }
+        : {
+            access_key: web3FormsKey,
+            name,
+            email,
+            message,
+            subject: `Portfolio contact from ${name}`,
+          };
 
-      if (res.ok) {
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        success?: boolean;
+      };
+
+      if (res.ok && json.success !== false) {
         setStatus("sent");
         setFeedback("Message sent — thanks. I'll get back to you soon.");
         form.reset();
@@ -36,16 +113,12 @@ export function ContactForm() {
       }
 
       setStatus("error");
-      setFeedback(json.error ?? "Something went wrong.");
-      if (json.fallback) {
-        const subject = encodeURIComponent(`Portfolio contact from ${data.name ?? ""}`);
-        const bodyText = encodeURIComponent(data.message ?? "");
-        setMailto(`mailto:${profile.email}?subject=${subject}&body=${bodyText}`);
-      }
+      setFeedback(json.error ?? json.message ?? "Could not send right now — try email directly.");
+      setMailto(buildMailto(name, message));
     } catch {
       setStatus("error");
       setFeedback("Network error — try emailing me directly.");
-      setMailto(`mailto:${profile.email}`);
+      setMailto(buildMailto(name, message));
     }
   }
 

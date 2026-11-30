@@ -1,10 +1,11 @@
 import { ImageResponse } from "next/og";
 
-export const size = { width: 64, height: 64 };
-export const contentType = "image/png";
+export const dynamic = "force-static";
+
+const size = { width: 64, height: 64 };
 
 // Generated favicon: a green `$_` prompt on a dark terminal background.
-export default function Icon() {
+export function GET() {
   return new ImageResponse(
     <div
       style={{

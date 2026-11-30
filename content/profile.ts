@@ -1,3 +1,5 @@
+import { basePath } from "@/lib/site";
+
 export interface Social {
   label: string;
   handle: string;
@@ -14,7 +16,7 @@ export const profile = {
   status: "5+ yrs · React · Node.js · TypeScript · AWS",
   location: "Konnagar, West Bengal, India",
   email: "ghoshalsuvadeep594@gmail.com",
-  resumeUrl: "/Suvadeep_Ghoshal_SSE_Resume.pdf",
+  resumeUrl: `${basePath}/Suvadeep_Ghoshal_SSE_Resume.pdf`,
 
   about: [
     "I'm a Senior Software Engineer with 5+ years at LTIMindtree — including two years onsite in the UK — shipping production MERN and Next.js platforms that serve 50,000+ daily users. I work across the stack: React/Next.js on the front, Node.js/NestJS and event-driven AWS on the back, with a bias toward security, performance, and clean architecture.",
