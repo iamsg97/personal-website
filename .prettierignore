@@ -4,6 +4,3 @@ out
 package-lock.json
 public
 *.pdf
-terraform/.terraform
-terraform/*.tfstate*
-terraform/tfplan

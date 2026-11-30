@@ -1,10 +1,14 @@
-import { getRepos } from "@/lib/github";
+"use client";
+
+import { useEffect, useState } from "react";
+import { getRepos, type Repo } from "@/lib/github";
 import styles from "./GithubRepos.module.css";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {
     year: "numeric",
     month: "short",
+    timeZone: "UTC",
   });
 }
 
@@ -29,8 +33,31 @@ export function RepoSkeleton() {
   );
 }
 
-export async function GithubRepos() {
-  const repos = await getRepos();
+interface GithubReposProps {
+  initialRepos: Repo[];
+}
+
+export function GithubRepos({ initialRepos }: GithubReposProps) {
+  const [repos, setRepos] = useState<Repo[]>(initialRepos);
+  const [loading, setLoading] = useState(initialRepos.length === 0);
+
+  // Refresh from GitHub in the browser so the static export still shows live
+  // stars, forks, and recent pushes between deploys; keep initialRepos on error.
+  useEffect(() => {
+    let cancelled = false;
+    getRepos().then((fresh) => {
+      if (cancelled) return;
+      if (fresh.length > 0) setRepos(fresh);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loading) {
+    return <RepoSkeleton />;
+  }
 
   if (repos.length === 0) {
     return (

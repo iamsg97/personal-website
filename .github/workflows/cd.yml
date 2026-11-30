@@ -3,30 +3,27 @@ name: CD
 on:
   push:
     branches: [main]
+  schedule:
+    # Refresh build-time GitHub repos data daily.
+    - cron: "0 0 * * *"
   workflow_dispatch: {}
 
+# Allow one in-progress deployment at a time; do not cancel a live rollout.
 concurrency:
-  group: cd-production
+  group: pages
   cancel-in-progress: false
 
 permissions:
-  contents: write # also needed to tag successful deploys for the Release workflow
-  id-token: write # required for OIDC -> AWS
-
-env:
-  AWS_REGION: ${{ vars.AWS_REGION }}
-  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
-  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-  ECS_SERVICE: ${{ vars.ECS_SERVICE }}
-  CONTAINER_NAME: app
+  contents: write # needed to create GitHub Releases on deploy
+  pages: write
+  id-token: write
 
 jobs:
-  deploy:
-    name: Build, push, and deploy
+  build:
+    name: Build static site
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: ${{ vars.SITE_URL }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -36,57 +33,46 @@ jobs:
         id: version
         run: ./scripts/version.sh build
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v5
+      - uses: actions/setup-node@v5
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
+          node-version: "22"
+          cache: npm
 
-      - name: Log in to Amazon ECR
-        id: ecr-login
-        uses: aws-actions/amazon-ecr-login@v2
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
 
-      - name: Build and push image
+      - run: npm ci
+
+      - name: Build
         env:
-          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: ${{ steps.version.outputs.version }}
-        run: |
-          # ECR is immutable-tag (see terraform/ecr.tf), so we only ever push
-          # this build's unique version tag -- no floating "latest" that a
-          # second push would collide with.
-          docker build \
-            --build-arg NEXT_PUBLIC_SITE_URL="${{ vars.SITE_URL }}" \
-            -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
-          docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.origin }}${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_CONTACT_ENDPOINT: ${{ vars.CONTACT_ENDPOINT }}
+          NEXT_PUBLIC_WEB3FORMS_KEY: ${{ vars.WEB3FORMS_KEY }}
+        run: npm run build
 
-      - name: Download current task definition
-        run: |
-          aws ecs describe-task-definition \
-            --task-definition "$ECS_SERVICE" \
-            --query taskDefinition \
-            > task-definition.json
-
-      - name: Render new task definition with the freshly built image
-        id: render
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          task-definition: task-definition.json
-          container-name: ${{ env.CONTAINER_NAME }}
-          image: ${{ steps.ecr-login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.version.outputs.version }}
+          path: ./out
 
-      - name: Deploy to ECS
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
-        with:
-          task-definition: ${{ steps.render.outputs.task-definition }}
-          cluster: ${{ env.ECS_CLUSTER }}
-          service: ${{ env.ECS_SERVICE }}
-          wait-for-service-stability: true
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
       - name: Create GitHub Release
-        # Creating the release directly (rather than pushing a tag for
-        # release.yml to pick up) because GITHUB_TOKEN-authored pushes don't
-        # trigger other workflows -- a tag push here would silently no-op.
+        if: github.event_name != 'schedule'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: v${{ needs.build.outputs.version }}
           generate_release_notes: true

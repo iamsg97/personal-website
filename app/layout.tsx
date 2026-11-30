@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import { profile } from "@/content/profile";
+import { basePath, siteUrl } from "@/lib/site";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import "./globals.css";
@@ -10,8 +11,6 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   display: "swap",
 });
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://suvadeepghoshal.dev";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -32,20 +31,33 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: profile.name, url: siteUrl }],
   creator: profile.name,
-  alternates: { canonical: "/" },
+  alternates: { canonical: `${siteUrl}/` },
+  icons: {
+    icon: [{ url: `${basePath}/icon.png`, type: "image/png", sizes: "64x64" }],
+  },
   openGraph: {
     type: "website",
-    url: siteUrl,
+    url: `${siteUrl}/`,
     title: `${profile.name} — ${profile.role}`,
     description: profile.tagline,
     siteName: profile.name,
     locale: "en_US",
+    images: [
+      {
+        url: `${siteUrl}/opengraph-image.png`,
+        width: 1200,
+        height: 630,
+        alt: `${profile.name} — ${profile.role}`,
+        type: "image/png",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: `${profile.name} — ${profile.role}`,
     description: profile.tagline,
     creator: "@ghoshalsuvadeep",
+    images: [`${siteUrl}/opengraph-image.png`],
   },
   robots: { index: true, follow: true },
 };

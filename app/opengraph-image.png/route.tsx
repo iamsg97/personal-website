@@ -1,12 +1,12 @@
 import { ImageResponse } from "next/og";
 import { profile } from "@/content/profile";
 
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
-export const alt = `${profile.name} — ${profile.role}`;
+export const dynamic = "force-static";
+
+const size = { width: 1200, height: 630 };
 
 // Terminal-window social card.
-export default function OpengraphImage() {
+export function GET() {
   return new ImageResponse(
     <div
       style={{
